@@ -66,6 +66,8 @@ The list accepts filters in the URL, for example:
 GET /api/tasks?completed=false&priority=high&search=study&sort=priority&page=1
 ```
 
+`priority` takes more than one, separated by commas: `priority=high,medium` leaves only the low ones out.
+
 `sort` can be `recent`, `oldest`, `priority`, `title` or `updated` (the ones changed last come first).
 
 Sample task:

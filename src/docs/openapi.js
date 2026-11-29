@@ -171,7 +171,7 @@ const spec = {
         security: [{ bearerAuth: [] }],
         parameters: [
           { name: 'completed', in: 'query', schema: { type: 'boolean' } },
-          { name: 'priority', in: 'query', schema: { type: 'string', enum: ['low', 'medium', 'high'] } },
+          { name: 'priority', in: 'query', description: 'one priority, or several separated by commas', schema: { type: 'string', example: 'high,medium' } },
           { name: 'search', in: 'query', description: 'Looks in the title and description', schema: { type: 'string' } },
           { name: 'sort', in: 'query', schema: { type: 'string', enum: ['recent', 'oldest', 'priority', 'title', 'updated'], default: 'recent' } },
           { name: 'page', in: 'query', schema: { type: 'integer', minimum: 1, default: 1 } },

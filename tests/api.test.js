@@ -222,6 +222,12 @@ describe('tasks', () => {
 
     const filtered = await api.get('/api/tasks?priority=low');
     assert.equal(filtered.body.total, 1);
+    const notLow = await api.get('/api/tasks?priority=high, medium&sort=title');
+    assert.deepEqual(notLow.body.tasks.map((t) => t.title), ['High', 'Medium']);
+    assert.equal((await api.get('/api/tasks?priority=high&priority=low')).body.total, 2);
+    for (const wrong of ['high,urgent', ',', '']) {
+      assert.equal((await api.get(`/api/tasks?priority=${encodeURIComponent(wrong)}`)).status, 400, wrong);
+    }
 
     const page2 = await api.get('/api/tasks?sort=title&limit=2&page=2');
     assert.equal(page2.body.total, 3);

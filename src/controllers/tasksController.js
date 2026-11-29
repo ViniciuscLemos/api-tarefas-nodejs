@@ -45,7 +45,7 @@ function validateTask(body, partial) {
   return null;
 }
 
-// GET /tasks?completed=false&priority=high&search=study&sort=priority&page=1&limit=20
+// GET /tasks?completed=false&priority=high,medium&search=study&sort=priority&page=1&limit=20
 async function list(req, res) {
   const { completed, priority, sort } = req.query;
   let { search } = req.query;
@@ -53,8 +53,10 @@ async function list(req, res) {
   if (completed !== undefined && !['true', 'false'].includes(completed)) {
     return res.status(400).json({ error: 'completed filter must be true or false' });
   }
-  if (priority !== undefined && !PRIORITIES.includes(priority)) {
-    return res.status(400).json({ error: 'Priority must be: low, medium or high' });
+  // "high,medium" for everything that isn't low; a repeated ?priority= comes as an array
+  const priorities = priority === undefined ? [] : [priority].flat().join(',').split(',').map((p) => p.trim());
+  if (priority !== undefined && (!priorities.length || !priorities.every((p) => PRIORITIES.includes(p)))) {
+    return res.status(400).json({ error: 'Priority must be: low, medium or high (or several, like high,medium)' });
   }
   // ?search=a&search=b becomes an array in Express
   if (search !== undefined && typeof search !== 'string') {
@@ -81,9 +83,9 @@ async function list(req, res) {
     filters += ` AND completed = $${params.length}`;
   }
 
-  if (priority) {
-    params.push(priority);
-    filters += ` AND priority = $${params.length}`;
+  if (priorities.length) {
+    params.push([...new Set(priorities)]);
+    filters += ` AND priority = ANY($${params.length})`;
   }
 
   if (search) {
