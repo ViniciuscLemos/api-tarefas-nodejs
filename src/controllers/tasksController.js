@@ -301,6 +301,32 @@ async function toggle(req, res) {
   }
 }
 
+// POST /tasks/complete { "ids": [3, 5, 8] }: several done in one request, the way a list
+// with checkboxes sends them. The ones that aren't the user's (or don't exist) come back
+// in "not_found" instead of failing the whole request
+async function completeMany(req, res) {
+  const { ids } = req.body ?? {};
+  if (!Array.isArray(ids) || ids.length === 0 || ids.length > 100
+      || !ids.every((id) => Number.isInteger(id) && id > 0 && id <= 2147483647)) {
+    return res.status(400).json({ error: 'ids must be a list of 1 to 100 task ids' });
+  }
+  const wanted = [...new Set(ids)];
+
+  try {
+    const result = await pool.query(
+      `UPDATE tasks SET completed = TRUE
+       WHERE user_id = $1 AND id = ANY($2::int[])
+       RETURNING id`,
+      [req.user.id, wanted]
+    );
+    const done = new Set(result.rows.map((r) => r.id));
+    return res.json({ completed: done.size, not_found: wanted.filter((id) => !done.has(id)) });
+  } catch (err) {
+    console.error('Error completing tasks:', err);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+}
+
 // DELETE /tasks/completed
 async function clearCompleted(req, res) {
   try {
@@ -315,4 +341,4 @@ async function clearCompleted(req, res) {
   }
 }
 
-module.exports = { list, summary, getById, create, update, toggle, remove, clearCompleted };
+module.exports = { list, summary, getById, create, update, toggle, remove, clearCompleted, completeMany };

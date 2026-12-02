@@ -308,6 +308,25 @@ describe('tasks', () => {
     assert.equal((await ana.post('/api/tasks/abc/toggle')).status, 400);
   });
 
+  it('completes several at once, only mine', async () => {
+    const ana = withToken(await register('ana@email.com'));
+    const bia = withToken(await register('bia@email.com', 'Bia'));
+    const a = (await ana.post('/api/tasks', { title: 'A' })).body.id;
+    const b = (await ana.post('/api/tasks', { title: 'B' })).body.id;
+    const c = (await ana.post('/api/tasks', { title: 'C' })).body.id;
+    const theirs = (await bia.post('/api/tasks', { title: 'Hers' })).body.id;
+
+    const res = await ana.post('/api/tasks/complete', { ids: [a, c, a, theirs] });
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.body, { completed: 2, not_found: [theirs] });
+    const open = (await ana.get('/api/tasks?completed=false')).body.tasks.map((t) => t.id);
+    assert.deepEqual(open, [b]);
+    assert.equal((await bia.get(`/api/tasks/${theirs}`)).body.completed, false);
+    for (const ids of [[], 'a', [0], [1.5], Array(101).fill(1)]) {
+      assert.equal((await ana.post('/api/tasks/complete', { ids })).status, 400, JSON.stringify(ids).slice(0, 20));
+    }
+  });
+
   it('clears only my completed tasks', async () => {
     const ana = withToken(await register('ana@email.com'));
     const bia = withToken(await register('bia@email.com', 'Bia'));

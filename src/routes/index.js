@@ -17,6 +17,7 @@ router.get('/tasks', authenticate, tasksController.list);
 // has to come before /:id, otherwise "summary" becomes an id
 router.get('/tasks/summary', authenticate, tasksController.summary);
 router.delete('/tasks/completed', authenticate, tasksController.clearCompleted);
+router.post('/tasks/complete', authenticate, tasksController.completeMany);
 router.get('/tasks/:id', authenticate, validateId, tasksController.getById);
 router.post('/tasks', authenticate, tasksController.create);
 router.put('/tasks/:id', authenticate, validateId, tasksController.update);

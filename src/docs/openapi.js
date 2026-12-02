@@ -251,6 +251,33 @@ const spec = {
         },
       },
     },
+    '/tasks/complete': {
+      post: {
+        tags: ['Tasks'],
+        summary: 'Mark several tasks as done',
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: {
+            type: 'object',
+            required: ['ids'],
+            properties: { ids: { type: 'array', items: { type: 'integer' }, example: [3, 5, 8] } },
+          } } },
+        },
+        responses: {
+          200: json({
+            type: 'object',
+            properties: {
+              completed: { type: 'integer', example: 2 },
+              not_found: { type: 'array', items: { type: 'integer' }, example: [8] },
+            },
+          }),
+          400: error('ids must be a list of 1 to 100 task ids'),
+          401: unauthorized,
+          500: serverError,
+        },
+      },
+    },
     '/tasks/completed': {
       delete: {
         tags: ['Tasks'],
