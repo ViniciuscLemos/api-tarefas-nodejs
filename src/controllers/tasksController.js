@@ -327,6 +327,38 @@ async function completeMany(req, res) {
   }
 }
 
+// a field with a comma, a quote or a line break goes in quotes, with its quotes doubled.
+// One starting with = + - or @ gets a ' in front, or a spreadsheet runs it as a formula
+function csvField(value) {
+  let text = value === null || value === undefined ? '' : String(value);
+  if (/^[=+\-@]/.test(text)) text = `'${text}`;
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+// GET /tasks/export: every task of the user as a CSV, to open in a spreadsheet or keep a copy
+async function exportCsv(req, res) {
+  try {
+    const result = await pool.query(
+      `SELECT id, title, description, priority, completed, created_at, updated_at
+       FROM tasks WHERE user_id = $1 ORDER BY id`,
+      [req.user.id]
+    );
+    const columns = ['id', 'title', 'description', 'priority', 'completed', 'created_at', 'updated_at'];
+    const lines = [columns.join(',')];
+    for (const task of result.rows) {
+      lines.push(columns.map((c) => csvField(task[c] instanceof Date ? task[c].toISOString() : task[c])).join(','));
+    }
+    // the BOM is what makes Excel read the accents right
+    return res
+      .type('text/csv; charset=utf-8')
+      .attachment('tasks.csv')
+      .send(`\uFEFF${lines.join('\r\n')}\r\n`);
+  } catch (err) {
+    console.error('Error exporting tasks:', err);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+}
+
 // DELETE /tasks/completed
 async function clearCompleted(req, res) {
   try {
@@ -341,4 +373,4 @@ async function clearCompleted(req, res) {
   }
 }
 
-module.exports = { list, summary, getById, create, update, toggle, remove, clearCompleted, completeMany };
+module.exports = { list, summary, getById, create, update, toggle, remove, clearCompleted, completeMany, exportCsv };

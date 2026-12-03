@@ -16,6 +16,7 @@ router.get('/auth/me', authenticate, authController.me);
 router.get('/tasks', authenticate, tasksController.list);
 // has to come before /:id, otherwise "summary" becomes an id
 router.get('/tasks/summary', authenticate, tasksController.summary);
+router.get('/tasks/export', authenticate, tasksController.exportCsv);
 router.delete('/tasks/completed', authenticate, tasksController.clearCompleted);
 router.post('/tasks/complete', authenticate, tasksController.completeMany);
 router.get('/tasks/:id', authenticate, validateId, tasksController.getById);

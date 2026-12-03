@@ -212,6 +212,21 @@ const spec = {
         },
       },
     },
+    '/tasks/export': {
+      get: {
+        tags: ['Tasks'],
+        summary: 'All my tasks as a CSV file',
+        security: [{ bearerAuth: [] }],
+        responses: {
+          200: {
+            description: 'OK',
+            content: { 'text/csv': { schema: { type: 'string', example: 'id,title,description,priority,completed,created_at,updated_at' } } },
+          },
+          401: unauthorized,
+          500: serverError,
+        },
+      },
+    },
     '/tasks/summary': {
       get: {
         tags: ['Tasks'],

@@ -308,6 +308,27 @@ describe('tasks', () => {
     assert.equal((await ana.post('/api/tasks/abc/toggle')).status, 400);
   });
 
+  it('exports my tasks as CSV', async () => {
+    const ana = withToken(await register('ana@email.com'));
+    const bia = withToken(await register('bia@email.com', 'Bia'));
+    await ana.post('/api/tasks', { title: 'Buy milk, eggs', description: 'the "good" ones', priority: 'high' });
+    await ana.post('/api/tasks', { title: '=SUM(A1)' });
+    await bia.post('/api/tasks', { title: 'Hers' });
+
+    const res = await ana.get('/api/tasks/export');
+    assert.equal(res.status, 200);
+    assert.match(res.headers['content-type'], /^text\/csv/);
+    assert.match(res.headers['content-disposition'], /tasks\.csv/);
+    const lines = res.text.replace(/^\uFEFF/, '').trim().split('\r\n');
+    assert.equal(lines.length, 3);
+    assert.equal(lines[0], 'id,title,description,priority,completed,created_at,updated_at');
+    assert.match(lines[1], /^\d+,"Buy milk, eggs","the ""good"" ones",high,false,\d{4}-/);
+    // a title that looks like a formula isn't run by the spreadsheet
+    assert.match(lines[2], /^\d+,'=SUM\(A1\),,medium,false,/);
+    assert.ok(!res.text.includes('Hers'));
+    assert.equal((await request(app).get('/api/tasks/export')).status, 401);
+  });
+
   it('completes several at once, only mine', async () => {
     const ana = withToken(await register('ana@email.com'));
     const bia = withToken(await register('bia@email.com', 'Bia'));
