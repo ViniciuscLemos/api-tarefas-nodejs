@@ -26,6 +26,9 @@ CREATE TABLE IF NOT EXISTS tasks (
   updated_at  TIMESTAMP DEFAULT NOW()
 );
 
+-- Due date, added later: ADD COLUMN IF NOT EXISTS so a database made before it gets it too
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS due_date DATE;
+
 -- Index to speed up lookups by user
 CREATE INDEX IF NOT EXISTS idx_tasks_user ON tasks(user_id);
 

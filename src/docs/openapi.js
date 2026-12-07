@@ -32,6 +32,7 @@ const taskFields = {
   title: { type: 'string', maxLength: 200, example: 'Study for the SQL exam' },
   description: { type: 'string', nullable: true, maxLength: 2000, example: 'Chapters 3 and 4' },
   priority: { type: 'string', enum: ['low', 'medium', 'high'], example: 'high' },
+  due_date: { type: 'string', format: 'date', nullable: true, example: '2026-12-20' },
 };
 
 const spec = {
@@ -173,7 +174,8 @@ const spec = {
           { name: 'completed', in: 'query', schema: { type: 'boolean' } },
           { name: 'priority', in: 'query', description: 'one priority, or several separated by commas', schema: { type: 'string', example: 'high,medium' } },
           { name: 'search', in: 'query', description: 'Looks in the title and description', schema: { type: 'string' } },
-          { name: 'sort', in: 'query', schema: { type: 'string', enum: ['recent', 'oldest', 'priority', 'title', 'updated'], default: 'recent' } },
+          { name: 'due', in: 'query', description: 'overdue (pending and past the date), today, week (today and the next 6 days) or none (no date)', schema: { type: 'string', enum: ['overdue', 'today', 'week', 'none'] } },
+          { name: 'sort', in: 'query', schema: { type: 'string', enum: ['recent', 'oldest', 'priority', 'title', 'updated', 'due'], default: 'recent' } },
           { name: 'page', in: 'query', schema: { type: 'integer', minimum: 1, default: 1 } },
           { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100, default: 20 } },
         ],
@@ -188,7 +190,7 @@ const spec = {
               tasks: { type: 'array', items: { $ref: '#/components/schemas/Task' } },
             },
           }),
-          400: error('sort must be: recent, oldest, priority, title, updated'),
+          400: error('sort must be: recent, oldest, priority, title, updated, due'),
           401: unauthorized,
           500: serverError,
         },
@@ -220,7 +222,7 @@ const spec = {
         responses: {
           200: {
             description: 'OK',
-            content: { 'text/csv': { schema: { type: 'string', example: 'id,title,description,priority,completed,created_at,updated_at' } } },
+            content: { 'text/csv': { schema: { type: 'string', example: 'id,title,description,priority,completed,due_date,created_at,updated_at' } } },
           },
           401: unauthorized,
           500: serverError,
@@ -249,6 +251,7 @@ const spec = {
                 },
               },
               done_percent: { type: 'integer', example: 42 },
+              overdue: { type: 'integer', example: 1, description: 'Pending tasks past their due date' },
               oldest_pending: {
                 type: 'object',
                 nullable: true,
@@ -332,7 +335,7 @@ const spec = {
         },
         responses: {
           200: json({ $ref: '#/components/schemas/Task' }),
-          400: error('Send at least one field: title, description, completed or priority'),
+          400: error('Send at least one field: title, description, completed, priority or due_date'),
           401: unauthorized,
           404: error('Task not found'),
         },

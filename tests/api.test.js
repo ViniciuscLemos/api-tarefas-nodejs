@@ -281,6 +281,7 @@ describe('tasks', () => {
       pending_high: 1,
       pending_by_priority: { high: 1, medium: 1, low: 0 },
       done_percent: 33,
+      overdue: 0,
     });
     // A is done, so B is the one waiting the longest
     assert.equal(oldest.title, 'B');
@@ -292,6 +293,38 @@ describe('tasks', () => {
     assert.equal(res.body.done_percent, 0);
     assert.deepEqual(res.body.pending_by_priority, { high: 0, medium: 0, low: 0 });
     assert.equal(res.body.oldest_pending, null);
+  });
+
+  it('due dates: set, filter, sort and clear', async () => {
+    const api = withToken(await register());
+    const late = (await api.post('/api/tasks', { title: 'Old bill', due_date: '2020-01-01' })).body;
+    assert.equal(late.due_date, '2020-01-01');
+    const later = (await api.post('/api/tasks', { title: 'Far away', due_date: '2999-01-01' })).body;
+    const none = (await api.post('/api/tasks', { title: 'Whenever' })).body;
+    assert.equal(none.due_date, null);
+    const doneLate = (await api.post('/api/tasks', { title: 'Paid late', due_date: '2020-02-01' })).body;
+    await api.put(`/api/tasks/${doneLate.id}`, { completed: true });
+
+    const titles = async (query) => (await api.get(`/api/tasks?${query}`)).body.tasks.map((t) => t.title);
+    // a done task isn't overdue anymore
+    assert.deepEqual(await titles('due=overdue'), ['Old bill']);
+    assert.deepEqual(await titles('due=none'), ['Whenever']);
+    assert.deepEqual(await titles('due=week'), []);
+    assert.deepEqual(await titles('sort=due'), ['Old bill', 'Paid late', 'Far away', 'Whenever']);
+    assert.equal((await api.get('/api/tasks/summary')).body.overdue, 1);
+
+    // only the date changes, and null takes it off
+    const moved = await api.patch(`/api/tasks/${late.id}`, { due_date: '2999-02-01' });
+    assert.equal(moved.status, 200);
+    assert.equal(moved.body.title, 'Old bill');
+    assert.equal(moved.body.due_date, '2999-02-01');
+    assert.equal((await api.patch(`/api/tasks/${later.id}`, { due_date: null })).body.due_date, null);
+    assert.equal((await api.patch(`/api/tasks/${none.id}`, { title: 'Still whenever' })).body.due_date, null);
+
+    for (const bad of ['2026-02-30', '20/12/2026', 'tomorrow', 20261220]) {
+      assert.equal((await api.post('/api/tasks', { title: 'X', due_date: bad })).status, 400, String(bad));
+    }
+    assert.equal((await api.get('/api/tasks?due=soon')).status, 400);
   });
 
   it('toggle flips completed back and forth', async () => {
@@ -321,10 +354,10 @@ describe('tasks', () => {
     assert.match(res.headers['content-disposition'], /tasks\.csv/);
     const lines = res.text.replace(/^\uFEFF/, '').trim().split('\r\n');
     assert.equal(lines.length, 3);
-    assert.equal(lines[0], 'id,title,description,priority,completed,created_at,updated_at');
-    assert.match(lines[1], /^\d+,"Buy milk, eggs","the ""good"" ones",high,false,\d{4}-/);
+    assert.equal(lines[0], 'id,title,description,priority,completed,due_date,created_at,updated_at');
+    assert.match(lines[1], /^\d+,"Buy milk, eggs","the ""good"" ones",high,false,,\d{4}-/);
     // a title that looks like a formula isn't run by the spreadsheet
-    assert.match(lines[2], /^\d+,'=SUM\(A1\),,medium,false,/);
+    assert.match(lines[2], /^\d+,'=SUM\(A1\),,medium,false,,/);
     assert.ok(!res.text.includes('Hers'));
     assert.equal((await request(app).get('/api/tasks/export')).status, 401);
   });

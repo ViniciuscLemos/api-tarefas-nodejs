@@ -16,11 +16,29 @@ const SORTS = {
   title: 'title ASC',
   // the trigger in schema.sql keeps updated_at current, so this is "what I touched last"
   updated: 'updated_at DESC, id DESC',
+  // closest due date first; the ones without a date go to the end instead of the top
+  due: 'due_date ASC NULLS LAST, created_at DESC',
 };
+
+// ?due= picks one of these, same idea as SORTS: the user's text never goes into the SQL
+const DUE_FILTERS = {
+  overdue: 'NOT completed AND due_date < CURRENT_DATE',
+  today: 'due_date = CURRENT_DATE',
+  week: 'due_date BETWEEN CURRENT_DATE AND CURRENT_DATE + 6',
+  none: 'due_date IS NULL',
+};
+
+// "2026-12-20", and a day that exists: Postgres would refuse 2026-02-30 with a 500
+function isDate(text) {
+  if (typeof text !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
+  const [y, m, d] = text.split('-').map(Number);
+  const day = new Date(Date.UTC(y, m - 1, d));
+  return day.getUTCFullYear() === y && day.getUTCMonth() === m - 1 && day.getUTCDate() === d;
+}
 
 // returns the error message or null. On PUT (partial) the fields are optional
 function validateTask(body, partial) {
-  const { title, description, completed, priority } = body;
+  const { title, description, completed, priority, due_date: due } = body;
 
   if (!partial || title !== undefined) {
     if (typeof title !== 'string' || !title.trim()) {
@@ -42,12 +60,15 @@ function validateTask(body, partial) {
   if (priority !== undefined && !PRIORITIES.includes(priority)) {
     return 'Priority must be: low, medium or high';
   }
+  if (due !== undefined && due !== null && !isDate(due)) {
+    return 'due_date must be a date like 2026-12-20, or null';
+  }
   return null;
 }
 
 // GET /tasks?completed=false&priority=high,medium&search=study&sort=priority&page=1&limit=20
 async function list(req, res) {
-  const { completed, priority, sort } = req.query;
+  const { completed, priority, sort, due } = req.query;
   let { search } = req.query;
 
   if (completed !== undefined && !['true', 'false'].includes(completed)) {
@@ -71,6 +92,9 @@ async function list(req, res) {
   if (sort !== undefined && !SORTS[sort]) {
     return res.status(400).json({ error: `sort must be: ${Object.keys(SORTS).join(', ')}` });
   }
+  if (due !== undefined && !DUE_FILTERS[due]) {
+    return res.status(400).json({ error: `due must be: ${Object.keys(DUE_FILTERS).join(', ')}` });
+  }
 
   const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
   const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 100);
@@ -86,6 +110,10 @@ async function list(req, res) {
   if (priorities.length) {
     params.push([...new Set(priorities)]);
     filters += ` AND priority = ANY($${params.length})`;
+  }
+
+  if (due) {
+    filters += ` AND ${DUE_FILTERS[due]}`;
   }
 
   if (search) {
@@ -137,7 +165,8 @@ async function summary(req, res) {
          COUNT(*) FILTER (WHERE NOT completed)             AS pending,
          COUNT(*) FILTER (WHERE NOT completed AND priority = 'high') AS pending_high,
          COUNT(*) FILTER (WHERE NOT completed AND priority = 'medium') AS pending_medium,
-         COUNT(*) FILTER (WHERE NOT completed AND priority = 'low') AS pending_low
+         COUNT(*) FILTER (WHERE NOT completed AND priority = 'low') AS pending_low,
+         COUNT(*) FILTER (WHERE NOT completed AND due_date < CURRENT_DATE) AS overdue
        FROM tasks WHERE user_id = $1`,
       [req.user.id]
     );
@@ -192,14 +221,14 @@ async function create(req, res) {
     return res.status(400).json({ error });
   }
 
-  const { title, description, priority } = req.body;
+  const { title, description, priority, due_date: due } = req.body;
 
   try {
     const result = await pool.query(
-      `INSERT INTO tasks (title, description, priority, user_id)
-       VALUES ($1, $2, $3, $4)
+      `INSERT INTO tasks (title, description, priority, due_date, user_id)
+       VALUES ($1, $2, $3, $4, $5)
        RETURNING *`,
-      [title.trim(), description || null, priority || 'medium', req.user.id]
+      [title.trim(), description || null, priority || 'medium', due ?? null, req.user.id]
     );
 
     // Location says where the new task lives, so a client doesn't have to build the URL itself
@@ -219,10 +248,10 @@ async function update(req, res) {
     return res.status(400).json({ error });
   }
 
-  const { title, description, completed, priority } = req.body;
+  const { title, description, completed, priority, due_date: due } = req.body;
   // {} or only unknown fields used to answer 200 without changing anything
-  if ([title, description, completed, priority].every((field) => field === undefined)) {
-    return res.status(400).json({ error: 'Send at least one field: title, description, completed or priority' });
+  if ([title, description, completed, priority, due].every((field) => field === undefined)) {
+    return res.status(400).json({ error: 'Send at least one field: title, description, completed, priority or due_date' });
   }
 
   try {
@@ -233,7 +262,8 @@ async function update(req, res) {
        SET title       = COALESCE($1, title),
            description = CASE WHEN $2 THEN $3 ELSE description END,
            completed   = COALESCE($4, completed),
-           priority    = COALESCE($5, priority)
+           priority    = COALESCE($5, priority),
+           due_date    = CASE WHEN $8 THEN $9::date ELSE due_date END
        WHERE id = $6 AND user_id = $7
        RETURNING *`,
       [
@@ -244,6 +274,9 @@ async function update(req, res) {
         priority ?? null,
         id,
         req.user.id,
+        // same as description: null clears the date, leaving it out keeps it
+        due !== undefined,
+        due ?? null,
       ]
     );
 
@@ -339,11 +372,11 @@ function csvField(value) {
 async function exportCsv(req, res) {
   try {
     const result = await pool.query(
-      `SELECT id, title, description, priority, completed, created_at, updated_at
+      `SELECT id, title, description, priority, completed, due_date, created_at, updated_at
        FROM tasks WHERE user_id = $1 ORDER BY id`,
       [req.user.id]
     );
-    const columns = ['id', 'title', 'description', 'priority', 'completed', 'created_at', 'updated_at'];
+    const columns = ['id', 'title', 'description', 'priority', 'completed', 'due_date', 'created_at', 'updated_at'];
     const lines = [columns.join(',')];
     for (const task of result.rows) {
       lines.push(columns.map((c) => csvField(task[c] instanceof Date ? task[c].toISOString() : task[c])).join(','));

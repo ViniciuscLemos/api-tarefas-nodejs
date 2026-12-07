@@ -70,7 +70,9 @@ GET /api/tasks?completed=false&priority=high&search=study&sort=priority&page=1
 
 `priority` takes more than one, separated by commas: `priority=high,medium` leaves only the low ones out.
 
-`sort` can be `recent`, `oldest`, `priority`, `title` or `updated` (the ones changed last come first).
+`sort` can be `recent`, `oldest`, `priority`, `title`, `updated` (the ones changed last come first) or `due` (closest due date first, the ones without a date at the end).
+
+A task can have a `due_date` (`"2026-12-20"`, or `null` to take it off). `due=overdue` lists the pending ones past their date, `due=today`, `due=week` (today and the next 6 days) and `due=none` (no date) the rest, and the summary counts the overdue ones. The date goes out as plain `"2026-12-20"`: a `DATE` read as a JavaScript `Date` lands at midnight in the server's timezone and turned into the day before in the JSON.
 
 Sample task:
 
@@ -78,7 +80,8 @@ Sample task:
 {
   "title": "Study Node.js",
   "description": "Go over middlewares",
-  "priority": "high"
+  "priority": "high",
+  "due_date": "2026-12-20"
 }
 ```
 
