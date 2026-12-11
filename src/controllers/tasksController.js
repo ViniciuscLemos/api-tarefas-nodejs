@@ -334,6 +334,37 @@ async function toggle(req, res) {
   }
 }
 
+// POST /tasks/:id/duplicate: the same task again, pending, for the ones that come back
+// (the monthly report, the weekly groceries). A due_date in the body replaces the old one,
+// since the copy is usually for another day; null leaves it without a date
+async function duplicate(req, res) {
+  const { id } = req.params;
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  const due = body.due_date;
+  if (due !== undefined && due !== null && !isDate(due)) {
+    return res.status(400).json({ error: 'due_date must be a date like 2026-12-20, or null' });
+  }
+
+  try {
+    const result = await pool.query(
+      `INSERT INTO tasks (title, description, priority, due_date, user_id)
+       SELECT title, description, priority, CASE WHEN $3 THEN $4::date ELSE due_date END, user_id
+       FROM tasks WHERE id = $1 AND user_id = $2
+       RETURNING *`,
+      [id, req.user.id, due !== undefined, due ?? null]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Task not found' });
+    }
+
+    return res.status(201).location(`/api/tasks/${result.rows[0].id}`).json(result.rows[0]);
+  } catch (err) {
+    console.error('Error duplicating task:', err);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+}
+
 // POST /tasks/complete { "ids": [3, 5, 8] }: several done in one request, the way a list
 // with checkboxes sends them. The ones that aren't the user's (or don't exist) come back
 // in "not_found" instead of failing the whole request
@@ -406,4 +437,4 @@ async function clearCompleted(req, res) {
   }
 }
 
-module.exports = { list, summary, getById, create, update, toggle, remove, clearCompleted, completeMany, exportCsv };
+module.exports = { list, summary, getById, create, update, toggle, duplicate, remove, clearCompleted, completeMany, exportCsv };

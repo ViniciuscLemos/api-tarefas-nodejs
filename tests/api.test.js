@@ -341,6 +341,28 @@ describe('tasks', () => {
     assert.equal((await ana.post('/api/tasks/abc/toggle')).status, 400);
   });
 
+  it('duplicate copies a task as a new pending one', async () => {
+    const ana = withToken(await register('ana@email.com'));
+    const bia = withToken(await register('bia@email.com', 'Bia'));
+    const { body } = await ana.post('/api/tasks', { title: 'Monthly report', description: 'Sales and costs', priority: 'high', due_date: '2026-12-20' });
+    await ana.post(`/api/tasks/${body.id}/toggle`);
+
+    const copy = await ana.post(`/api/tasks/${body.id}/duplicate`);
+    assert.equal(copy.status, 201);
+    assert.notEqual(copy.body.id, body.id);
+    assert.equal(copy.headers.location, `/api/tasks/${copy.body.id}`);
+    assert.deepEqual([copy.body.title, copy.body.description, copy.body.priority, copy.body.due_date, copy.body.completed],
+      ['Monthly report', 'Sales and costs', 'high', '2026-12-20', false]);
+
+    // for another month, or without a date
+    assert.equal((await ana.post(`/api/tasks/${body.id}/duplicate`, { due_date: '2027-01-20' })).body.due_date, '2027-01-20');
+    assert.equal((await ana.post(`/api/tasks/${body.id}/duplicate`, { due_date: null })).body.due_date, null);
+    assert.equal((await ana.post(`/api/tasks/${body.id}/duplicate`, { due_date: '2027-02-30' })).status, 400);
+
+    assert.equal((await bia.post(`/api/tasks/${body.id}/duplicate`)).status, 404);
+    assert.equal((await ana.post('/api/tasks/abc/duplicate')).status, 400);
+  });
+
   it('exports my tasks as CSV', async () => {
     const ana = withToken(await register('ana@email.com'));
     const bia = withToken(await register('bia@email.com', 'Bia'));

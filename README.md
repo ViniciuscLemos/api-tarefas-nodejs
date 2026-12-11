@@ -59,6 +59,7 @@ Tasks (all of them need the `Authorization: Bearer <token>` header):
 - `POST /api/tasks`
 - `PUT /api/tasks/:id` (you can send only the field you want to change; `PATCH` does the same)
 - `DELETE /api/tasks/:id`
+- `POST /api/tasks/:id/duplicate` copies a task as a new pending one, for the ones that come back (the monthly report). `{"due_date": "2027-01-20"}` in the body gives the copy another date, `null` none
 - `POST /api/tasks/complete` with `{"ids": [3, 5, 8]}` marks several as done at once, and lists the ids that weren't yours or didn't exist
 - `DELETE /api/tasks/completed` clears the ones already done and says how many went away
 

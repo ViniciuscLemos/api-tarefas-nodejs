@@ -25,6 +25,7 @@ router.put('/tasks/:id', authenticate, validateId, tasksController.update);
 // PUT here already changes only the fields sent, which is what most clients expect from PATCH
 router.patch('/tasks/:id', authenticate, validateId, tasksController.update);
 router.post('/tasks/:id/toggle', authenticate, validateId, tasksController.toggle);
+router.post('/tasks/:id/duplicate', authenticate, validateId, tasksController.duplicate);
 router.delete('/tasks/:id', authenticate, validateId, tasksController.remove);
 
 module.exports = router;

@@ -366,6 +366,27 @@ const spec = {
         },
       },
     },
+    '/tasks/{id}/duplicate': {
+      post: {
+        tags: ['Tasks'],
+        summary: 'Copy a task as a new pending one (a due_date in the body replaces the old date)',
+        security: [{ bearerAuth: [] }],
+        parameters: [idParam],
+        requestBody: {
+          required: false,
+          content: { 'application/json': { schema: {
+            type: 'object',
+            properties: { due_date: { type: 'string', format: 'date', nullable: true, example: '2026-12-27' } },
+          } } },
+        },
+        responses: {
+          201: json({ $ref: '#/components/schemas/Task' }),
+          400: error('due_date must be a date like 2026-12-20, or null'),
+          401: unauthorized,
+          404: error('Task not found'),
+        },
+      },
+    },
   },
 };
 
